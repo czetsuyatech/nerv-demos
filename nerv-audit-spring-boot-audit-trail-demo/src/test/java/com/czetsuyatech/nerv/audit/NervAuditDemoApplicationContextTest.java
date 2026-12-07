@@ -3,6 +3,7 @@ package com.czetsuyatech.nerv.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import com.czetsuyatech.nerv.audit.application.query.AuditQuery;
 import com.czetsuyatech.nerv.audit.service.AuditService;
@@ -56,10 +57,19 @@ class NervAuditDemoApplicationContextTest {
     assertThat(created.getId()).isNotNull();
     assertThat(userService.getById(created.getId()))
         .hasValueSatisfying(user -> assertThat(user.getUsername()).isEqualTo("integration-user"));
+    userService.update(created.getId(), UserDTO.builder()
+        .username("integration-user")
+        .firstName("Updated")
+        .lastName("Test")
+        .build());
     assertThat(auditOperations.history("UserEntity", AuditQuery.builder().limit(5).build()))
-        .isNotEmpty();
+        .hasSize(2);
 
     mockMvc.perform(get("/management/nerv-audit/audits/horizontal/UserEntity").param("size", "5"))
-        .andExpect(status().isOk());
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].entity.id").value(created.getId().intValue()))
+        .andExpect(jsonPath("$[0].entity.firstName").value("Integration"))
+        .andExpect(jsonPath("$[1].entity.id").value(created.getId().intValue()))
+        .andExpect(jsonPath("$[1].entity.firstName").value("Updated"));
   }
 }

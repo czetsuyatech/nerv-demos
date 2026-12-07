@@ -2,12 +2,17 @@ package com.czetsuyatech.nerv.example.exception.web.controller;
 
 import com.czetsuyatech.nerv.example.exception.error.PaymentErrorCode;
 import com.czetsuyatech.nerv.exception.core.NervException;
-import lombok.RequiredArgsConstructor;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@RequiredArgsConstructor
 @RestController
 public class PaymentController {
 
@@ -26,5 +31,13 @@ public class PaymentController {
     }
 
     return "Payment found: " + id;
+  }
+  @PostMapping("/payments/validate")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void validatePayment(@Valid @RequestBody PaymentRequest request) {
+    // MVC validates the sample request before this method runs.
+  }
+
+  public record PaymentRequest(@NotBlank String reference, @Positive long amountInMinorUnits) {
   }
 }

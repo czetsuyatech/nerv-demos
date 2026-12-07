@@ -43,10 +43,23 @@
   </properties>
 
   <modules>
+    <module>nerv-persistence-spring-boot-demo</module>
     <module>nerv-audit-spring-boot-audit-trail-demo</module>
     <module>nerv-exception-spring-boot-demo</module>
     <module>nerv-event-spring-boot-demo</module>
   </modules>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <argLine>-javaagent:"${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar"</argLine>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 
   <dependencyManagement>
     <dependencies>

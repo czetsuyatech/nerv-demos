@@ -1,137 +1,36 @@
-# NERV Examples
+# NERV Demos
 
-A collection of production-ready example applications demonstrating how to use the **NERV** ecosystem in real-world Spring Boot projects.
+Four runnable Spring Boot 4.1.0 applications demonstrate how to integrate the NERV libraries.
 
-Rather than providing isolated code snippets, this repository contains complete, runnable applications that showcase recommended architectures, best practices, and common integration patterns for NERV libraries.
+- [Persistence 2.0.0](nerv-persistence-spring-boot-demo/README.md) builds a product catalog with UUID entities, JPA auditing, dynamic filters, and projected slices. Start here for a demo that needs only Java and Maven.
+- [Exception 1.4.0](nerv-exception-spring-boot-demo/README.md) maps payment failures to a shared HTTP error contract, retries a Feign call, and publishes a Kafka dead-letter event.
+- [Audit 2.1.0](nerv-audit-spring-boot-audit-trail-demo/README.md) records field changes and Envers revision snapshots for a user profile.
+- [Event 2.1.1](nerv-event-spring-boot-demo/README.md) sends an order through a transactional outbox, Kafka, and SQS, then demonstrates durable inbox retry and recovery.
 
----
+## Build and test
 
-## Why This Repository?
+Install JDK 25 and Maven 3.9+. The catalog needs Java 25 for Persistence 2.0.0. The other modules still compile for Java 21 and can run individually on that JDK.
 
-Documentation explains **what** a library does.
-
-Examples demonstrate **how** to use it correctly.
-
-Each project is designed to be:
-
-- ✅ Complete and runnable
-- ✅ Production-oriented
-- ✅ Focused on a specific library or feature
-- ✅ Easy to understand and extend
-
-Whether you're evaluating a NERV library or integrating it into an existing application, these examples provide a practical starting point.
-
----
-
-## Available Examples
-
-| Project | Description |
-|---------|-------------|
-| **nerv-audit-spring-boot-audit-trail-demo** | Demonstrates how to integrate **nerv-audit** into a Spring Boot application to provide entity auditing, revision history, and audit trails. |
-| **nerv-exception-spring-boot-demo** | Demonstrates standardized exception handling, validation, and RFC 7807 Problem Details responses using **nerv-exception**. |
-| **nerv-event-spring-boot-demo** | An external-consumer acceptance demo for **nerv-event**: transactional outbox, Kafka and SQS delivery, inbox retries, operations web, and Actuator. |
-
----
-
-## Repository Structure
-
-```text
-nerv-examples
-├── nerv-audit-spring-boot-audit-trail-demo
-├── nerv-exception-spring-boot-demo
-└── nerv-event-spring-boot-demo
-```
-
-Additional examples will be added as the NERV ecosystem grows.
-
-Planned examples include:
-
-- nerv-identity
-- nerv-cache
-- nerv-resilience
-- nerv-trade
-
----
-
-## Requirements
-
-- Java 21+
-- Maven 3.9+
-- Spring Boot 4.1.0
-
-Each example may include additional requirements. Refer to the individual project's README for project-specific instructions.
-
----
-
-## Running an Example
-
-Clone the repository:
+From the repository root, check that Maven is running on JDK 25 and build the reactor.
 
 ```bash
-git clone https://github.com/czetsuyatech/nerv-examples.git
+mvn -v
+mvn clean verify
 ```
 
-Navigate to an example:
+Run PostgreSQL, Kafka, and LocalStack acceptance tests with a running Docker engine.
 
 ```bash
-cd nerv-examples/nerv-exception-spring-boot-demo
+mvn -Pintegration-tests clean verify
 ```
 
-Run the application:
+The acceptance tests use isolated databases and brokers. See [verification](VERIFICATION.md) for the coverage and latest results.
+
+## Run the catalog
 
 ```bash
-./mvnw spring-boot:run
+mvn -pl nerv-persistence-spring-boot-demo spring-boot:run
+curl http://localhost:8083/products
 ```
 
-or
-
-```bash
-mvn spring-boot:run
-```
-
----
-
-## Design Philosophy
-
-Every example follows the same principles that guide the NERV libraries:
-
-- Production-ready architecture
-- Clean and maintainable code
-- Modern Spring Boot practices
-- Minimal boilerplate
-- Clear separation of concerns
-- Opinionated best practices
-
-The goal is to provide examples that can serve as a foundation for real applications—not just simple demos.
-
----
-
-## Related Projects
-
-- **nerv-audit** – Advanced auditing and entity history for Spring Boot
-- **nerv-exception** – Standardized exception handling with RFC 7807 Problem Details
-- **nerv-actions** – Reusable GitHub Actions for Java and Maven projects
-
----
-
-## Contributing
-
-Contributions are welcome.
-
-If you'd like to contribute an example or improve an existing one, feel free to open an issue or submit a pull request.
-
----
-
-## License
-
-This repository is licensed under the MIT License.
-
-Current demo versions: Audit 2.1.0, Event 2.1.0, Exception 1.4.0. Use Java 21 and `mvn clean verify` after dependency changes.
-
-Run `mvn -Pintegration-tests clean verify` from the repository root for the complete checks, including PostgreSQL vertical
-audit, Kafka/SQS delivery and recovery, outbox rollback and lease fencing. Docker is required for integration tests.
-Horizontal audit and exception HTTP mappings also have application-context coverage. Test infrastructure is isolated
-from existing local databases. See [verification](VERIFICATION.md) for the latest results and remaining limits.
-
-These demos target fresh databases. Liquibase and Flyway initialize the current schema automatically; they do not
-provide upgrade paths from previous demo versions. Use empty demo schemas when starting this version.
+Follow the module guides to create data and try the other workflows. Audit and Event initialize fresh demo schemas with Liquibase and Flyway. Use separate empty schemas when switching audit strategies or following a previous version's setup. Run the broker demos one at a time with their default configuration, since both use Kafka port 9092 and HTTP port 8080.

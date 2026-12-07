@@ -1,29 +1,16 @@
-# Verification — 2026-09-14
+# Verification
 
-Java 21, Spring Boot 4.1.0; NERV Audit/Event 2.1.0 and Exception 1.4.0 from locally resolved artifacts.
+Verified with Java 25 and Spring Boot 4.1.0. Maven dependency resolution selected Persistence 2.0.0, Exception 1.4.0, Audit 2.1.0, and Event 2.1.1.
 
-`mvn -o -Pintegration-tests clean verify` passed across all three modules:
+```bash
+mvn -o -Pintegration-tests clean verify
+```
 
-- 20 unit/application-context tests; no failures, errors or skips.
-- 6 integration tests; no failures, errors or skips.
-- Audit: horizontal mode on H2; real PostgreSQL fresh vertical schema initialization, default schema validation, audit writes and reads.
-- Event: PostgreSQL outbox/business rollback, persisted ordering key, lease fencing, Kafka-to-SQS processing,
-  transient retries and operations-based recovery of permanent failures.
-- Exception: full application startup and HTTP success/not-found/timeout/internal-error mappings with Kafka listeners
-  disabled for the test. Exception-specific Kafka and Feign flows were not exercised by this run.
+The reactor passed 37 tests in the default suite and 6 Docker acceptance tests, with no failures, errors, or skips.
 
-The demos target a fresh database. Audit creates vertical tables directly from NERV's current creation template;
-Event uses one initial schema containing claim fencing and ordering keys. No historical upgrade chain is retained.
-Integration tests use isolated empty databases. Existing developer database contents are not reset automatically.
+- **Persistence** uses an H2 database and the real JPA and MVC configuration to verify generated UUIDs, audit metadata, filtered projections, slice boundaries, input validation, and stale-version rejection.
+- **Exception** verifies HTTP error codes, headers, field validation, Feign error decoding, and the three-attempt Resilience4j call. The Feign test uses a test transport. The Kafka tests verify the dead-letter record and headers with a test producer.
+- **Audit** verifies horizontal before-and-after snapshots through the audit operations endpoint on H2. The PostgreSQL acceptance test verifies fresh vertical migrations, writes, and reads.
+- **Event** verifies handler routing, correlation and ordering keys, retry classification, and interceptor context cleanup. The acceptance tests verify PostgreSQL transaction boundaries and lease fencing, Kafka-to-SQS delivery, durable retries, and recovery of an existing failed inbox event.
 
-Event polling is shortened only in integration tests. Assertions identify the current order, and Docker absence fails
-integration verification rather than silently skipping it. Event Flyway now explicitly owns the nervevent schema; the
-Compose database health check targets the configured nerv_examples database.
-
-Exception retains Boot 4.1 / Cloud 2025.1.2 with an explicit compatibility-verifier override. The HTTP context test is
-not a guarantee for every Spring Cloud feature. Runtime image reduction and production rollout were not part of this
-verification. No sibling NERV library implementation was changed.
-
-Fresh-schema follow-up: the clean full suite passed again after removing the upgrade chain (20 unit/context tests and
-6 integration tests, no failures or skips). Audit uses the official table creation template; Event creates its final
-2.1.0 columns and indexes in one initial file. Liquibase/Flyway remain only to initialize the demo automatically.
+The Docker tests use isolated PostgreSQL, Kafka, and LocalStack services. Run the Exception module's Kafka walkthrough to observe its standalone broker flow.

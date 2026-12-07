@@ -8,6 +8,7 @@ import com.czetsuyatech.nerv.event.model.EventPublication;
 import com.czetsuyatech.nerv.event.publisher.EventPublisher;
 import com.czetsuyatech.nerv.examples.event.payment.PaymentRequested;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -35,13 +36,14 @@ public class OrderCreatedHandler implements EventHandler<OrderCreated> {
   @Transactional
   public void handle(EventMessage<OrderCreated> event) {
     OrderCreated order = event.payload();
+    Instant now = clock.instant();
     EventMessage<PaymentRequested> payment = EventMessage.<PaymentRequested>builder()
         .id(new EventId(UUID.randomUUID().toString()))
         .type("payment.requested")
-        .timestamp(clock.instant())
+        .timestamp(now)
         .source("nerv-event-spring-boot-demo/payments")
         .correlationId(event.correlationId())
-        .payload(new PaymentRequested(order.orderId(), order.customerId(), clock.instant()))
+        .payload(new PaymentRequested(order.orderId(), order.customerId(), now))
         .build();
 
     eventPublisher.publish(EventPublication.<PaymentRequested>builder()

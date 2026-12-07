@@ -1,4 +1,4 @@
-# NERV Event Spring Boot Demo
+# NERV Event 2.1.1 order demo
 
 This is an external-consumer acceptance demo for `nerv-event`. Its only primary NERV Event
 dependency is `com.czetsuyatech.nerv:nerv-event-spring-boot-starter`. The deliberately separate
@@ -43,11 +43,16 @@ identities. Business code never selects or calls an SQS client.
 
 - Java 21 and Maven 3.9+
 - Docker Compose
-- A locally available `2.1.0` build of `nerv-event` (from its checkout run
-  `mvn clean install` once)
 
 The starter-owned LocalStack SQS clients use the standard AWS credentials provider. Set harmless
-local values before launching the application:
+local values before launching the application.
+
+```bash
+export AWS_ACCESS_KEY_ID=test
+export AWS_SECRET_ACCESS_KEY=test
+```
+
+In PowerShell:
 
 ```powershell
 $env:AWS_ACCESS_KEY_ID = "test"
@@ -59,14 +64,16 @@ $env:AWS_SECRET_ACCESS_KEY = "test"
 From this module:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
+docker compose exec localstack awslocal sqs list-queues
 mvn spring-boot:run
 ```
 
+Wait until the queue list shows both `payment-events` and `notification-events`.
 The application connects to PostgreSQL at `localhost:5432`, Kafka at `localhost:9092`, and
 LocalStack at `localhost:4566`. Flyway creates the current schema with `V1__current_demo_schema.sql`.
-It includes NERV Event 2.1.0 tables, claim fencing and ordering keys, plus the demo order table. Start with an empty
-`nervevent` schema; there is no legacy upgrade chain.
+It includes the outbox and inbox tables, claim fencing, ordering keys, and the demo order table. Start with an empty
+`nervevent` schema. Allow up to several minutes for both broker hops with the default local polling intervals.
 
 ## Create orders
 
@@ -92,11 +99,15 @@ Terminal failure:
 curl -i -X POST http://localhost:8080/orders -H "Content-Type: application/json" -d '{"customerId":"FAIL-PERMANENT"}'
 ```
 
-This handler throws a normal exception, creating a durable `FAILED` Inbox row. Ordinary orders do
-not fail. To recover the same event manually, restart with
-`--nerv.demo.allow-permanent-failure-recovery=true`, then retry the exact event ID below. The
-manual retry changes the same durable row from `FAILED` to `RETRY_PENDING`; it does not replay or
-create another Inbox row.
+This handler throws a normal exception, creating a durable `FAILED` inbox row. To recover the
+event, keep the Compose services running and restart the application:
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.arguments=--nerv.demo.allow-permanent-failure-recovery=true
+```
+
+Retry the failed payment's event ID using the operations endpoint below. The endpoint moves the
+existing inbox row to `RETRY_PENDING` so the inbox dispatcher can run the handler again.
 
 ## Operations web and payload safety
 
@@ -105,7 +116,7 @@ default (`nerv.event.operations.web.payload.enabled=false`).
 
 ```bash
 curl http://localhost:8080/management/nerv-event/outbox
-curl http://localhost:8080/management/nerv-event/inbox?status=FAILED
+curl 'http://localhost:8080/management/nerv-event/inbox?status=FAILED'
 curl -X POST http://localhost:8080/management/nerv-event/inbox/EVENT_ID/retry
 curl http://localhost:8080/actuator/health
 curl http://localhost:8080/actuator/metrics
@@ -119,18 +130,27 @@ when the application has tracing enabled, but no collector or OTLP exporter is r
 ## Inspect PostgreSQL
 
 ```bash
-docker compose exec postgres psql -U nerv -d nerv_event_demo
+docker compose exec postgres psql -U nerv -d nerv_examples
 ```
 
-Use the actual NERV schema names:
+Set the search path before querying the tables:
 
 ```sql
+SET search_path TO nervevent;
 SELECT * FROM nerv_outbox_event ORDER BY created_at DESC;
 SELECT * FROM nerv_inbox_event ORDER BY received_at DESC;
 SELECT * FROM nerv_inbox_event WHERE status = 'RETRY_PENDING';
 SELECT * FROM nerv_inbox_event WHERE status = 'FAILED';
 SELECT * FROM demo_order ORDER BY created_at DESC;
 ```
+
+## Adapt the order flow
+
+1. Define a payload and a stable event type. Follow `OrderCreated` and `OrderService`. Generate a fresh event ID and carry the order ID as the correlation ID across the workflow.
+2. Call `EventPublisher.publish` inside the same transaction as the business write. Specify the logical destination and an ordering key. In this demo the order ID is also the ordering key, so different orders use different keys.
+3. Map the logical destination to Kafka or a named SQS destination in `application.yml`. Register an `EventHandler<T>` bean for each event type. `OrderCreatedHandler` publishes a new payment event with its own ID while preserving the original correlation ID.
+4. Throw `EventRetryableException` for a transient handler failure and configure the inbox retry policy. The demo uses an in-memory set to inject the first failure per event ID. Restarting the app resets that injection state.
+5. Use the order ID from the POST response to match the `correlation_id` in both inbox rows. For a failed payment, use the payment inbox event ID for recovery.
 
 ## Acceptance tests
 
@@ -154,12 +174,12 @@ Inspect the declared dependencies (the internals shown below the starter are tra
 mvn dependency:tree -Dincludes=com.czetsuyatech.nerv
 ```
 
-## Stop and clean infrastructure
+## Stop the infrastructure
 
 ```bash
-docker compose down -v
+docker compose down
 ```
 
-NERV Event 2.1.0 owns transactional handler/inbox completion and validates outbox dispatcher configuration at startup.
-This demo both publishes and consumes; its application retry policy remains required. Integration tests require Docker
-and no longer silently skip when it is unavailable. Test polling is shortened independently of demonstration defaults.
+NERV manages transactional handler/inbox completion and validates outbox dispatcher configuration at startup.
+The Docker-free tests cover the application handlers and interceptor cleanup. The acceptance profile shortens polling
+intervals and requires Docker.
